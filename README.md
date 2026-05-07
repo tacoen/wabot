@@ -1,8 +1,9 @@
 # 💬 WA Bot — WhatsApp Chatbot Dashboard
 
-Bot WhatsApp rule-based dengan dashboard PHP yang mudah dikelola.
+A rule-based WhatsApp chatbot with a PHP web dashboard. The bot handles incoming messages by matching keywords and navigating numbered menus, then auto-replies with text or images. The dashboard lets you manage keywords, menus, logs, and bot settings through a browser — no code editing required.
 
 ## Stack
+
 - **Bot Engine**: Node.js + `whatsapp-web.js`
 - **Database**: SQLite3 via `sql.js`
 - **Dashboard**: PHP 7.4 + HTML/CSS/JS vanilla
@@ -10,7 +11,7 @@ Bot WhatsApp rule-based dengan dashboard PHP yang mudah dikelola.
 
 ---
 
-## 🚀 Instalasi
+## 🚀 Installation
 
 ### 1. Clone & install dependencies
 
@@ -18,189 +19,192 @@ Bot WhatsApp rule-based dengan dashboard PHP yang mudah dikelola.
 npm install
 ```
 
-### 2. Konfigurasi environment
+### 2. Configure environment
 
 ```bash
 cp .env.example .env
 ```
 
-Lalu edit `.env` sesuai kebutuhan:
+Then edit `.env` as needed:
 
 ```env
-# URL internal bot API (jangan diubah kecuali ada konflik port)
-BOT_API_URL=http://0.0.0.0:3001
-
-# Port yang digunakan bot API Node.js (default: 3001)
+# Port used by the Node.js bot API (default: 3001)
+# Node binds to 0.0.0.0:PORT (all interfaces)
 BOT_API_PORT=3001
 
-# API key antara PHP dashboard dan bot — WAJIB diganti di production
+# URL used by PHP to call the bot API
+# Must be 127.0.0.1 (loopback) — NOT 0.0.0.0
+# Update the port here if you change BOT_API_PORT
+BOT_API_URL=http://127.0.0.1:3001
+
+# API key shared between the PHP dashboard and the bot — MUST be changed in production
 BOT_API_KEY=changeme-secret-key
 
-# Password login dashboard — WAJIB diganti di production
+# Dashboard login password — MUST be changed in production
 # Default: admin123
 DASHBOARD_PASSWORD=admin123
 
-# (Opsional) Path Chromium jika Puppeteer tidak bisa auto-detect
+# (Optional) Chromium path if Puppeteer cannot auto-detect it
 # PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
 ```
 
-> ⚠️ **Penting:** Selalu ganti `BOT_API_KEY` dan `DASHBOARD_PASSWORD` sebelum deploy ke server publik.
+> ⚠️ **Important:** Always change `BOT_API_KEY` and `DASHBOARD_PASSWORD` before deploying to a public server.
 
-### 3. Jalankan bot & dashboard (cara mudah)
+### 3. Start everything (recommended)
 
-Gunakan start script yang sudah disediakan:
+Use the provided start script:
 
 ```bash
 chmod +x start.sh
 bash start.sh
 ```
 
-Script akan otomatis:
-- Mengecek dependensi (`node`, `npm`, `php`)
-- Menjalankan `npm install` jika `node_modules` belum ada
-- Menjalankan bot Node.js (port `BOT_API_PORT`, default `3001`)
-- Menjalankan PHP dashboard (port `8080`)
-- Menyimpan log ke folder `logs/`
-- Berhenti bersama saat `Ctrl+C`
+The script will automatically:
+- Check that `node`, `npm`, and `php` are installed
+- Run `npm install` if `node_modules` is missing
+- Start the Node.js bot (port `BOT_API_PORT`, default `3001`)
+- Start the PHP dashboard (port `8080`)
+- Save logs to the `logs/` folder
+- Shut down both services cleanly on `Ctrl+C`
 
-### 4. Atau jalankan manual
+### 4. Or run manually
 
 ```bash
-# Terminal 1 — Bot Node.js
+# Terminal 1 — Node.js bot
 npm start
-# atau untuk development (auto-restart):
+# or for development (auto-restart on change):
 npm run dev
 
 # Terminal 2 — PHP dashboard
 php -S localhost:8080 -t web/
 ```
 
-Bot akan otomatis membuat database SQLite dan mengisi data sample saat pertama kali dijalankan.
+The bot will automatically create the SQLite database and seed sample data on first run.
 
-### 5. Login dashboard
+### 5. Log in to the dashboard
 
-1. Buka browser ke `http://localhost:8080`
-2. Login dengan password dari `.env`
+1. Open your browser at `http://localhost:8080`
+2. Log in with the password from `.env`
    - **Default:** `admin123`
-   - Ubah via variabel `DASHBOARD_PASSWORD` di `.env`
-3. Scan QR code dengan WhatsApp di ponsel Anda
+   - Change it via the `DASHBOARD_PASSWORD` variable in `.env`
+3. Scan the QR code with WhatsApp on your phone
 
 ---
 
-## 📁 Struktur Project
+## 📁 Project Structure
 
 ```
 wa-chatbot/
 ├── bot/
 │   ├── index.js          # Main bot engine (whatsapp-web.js)
-│   ├── api.js            # REST API untuk dashboard
+│   ├── api.js            # REST API for the dashboard
 │   └── database.js       # SQLite helper functions
 ├── database/
 │   ├── schema.sql        # Database schema + sample data
-│   └── chatbot.db        # Database (auto-generated)
+│   └── chatbot.db        # Database file (auto-generated)
 ├── web/                  # PHP Dashboard
-│   ├── config.php        # Konfigurasi PHP + API helper
-│   ├── index.php         # Dashboard utama + stats
-│   ├── keywords.php      # Kelola keyword auto-reply
-│   ├── menus.php         # Kelola menu interaktif
-│   ├── logs.php          # Log semua pesan
-│   ├── settings.php      # Pengaturan bot
-│   ├── login.php         # Halaman login
+│   ├── config.php        # PHP config + shared API helpers
+│   ├── index.php         # Main dashboard + stats
+│   ├── keywords.php      # Manage keyword auto-replies
+│   ├── menus.php         # Manage interactive menus
+│   ├── logs.php          # Message log viewer
+│   ├── settings.php      # Bot settings
+│   ├── login.php         # Login page
 │   ├── logout.php        # Logout
-│   ├── debug.php         # Diagnostik koneksi (hapus setelah setup)
+│   ├── debug.php         # Connection diagnostics (delete after setup)
 │   ├── api/
-│   │   └── proxy.php     # Proxy PHP → Node.js API
+│   │   └── proxy.php     # PHP → Node.js API proxy
 │   ├── partials/
 │   │   ├── sidebar.php
 │   │   └── topbar.php
 │   └── assets/
 │       ├── css/style.css
 │       └── js/app.js
-├── logs/                 # Log output (auto-generated oleh start.sh)
+├── logs/                 # Runtime logs (auto-generated by start.sh)
 │   ├── bot.log
 │   └── php.log
-├── uploads/              # Gambar yang diupload (auto-generated)
-├── .env                  # Konfigurasi environment (buat dari .env.example)
-├── .env.example          # Template environment
-├── start.sh              # Script untuk menjalankan semua service
+├── uploads/              # Uploaded images (auto-generated)
+├── .env                  # Environment config (create from .env.example)
+├── .env.example          # Environment template
+├── start.sh              # One-command startup script
 ├── package.json
 └── README.md
 ```
 
 ---
 
-## ⚙️ Cara Kerja Bot
+## ⚙️ How the Bot Works
 
-### Alur pemrosesan pesan:
+### Message processing flow:
 
 ```
-Pesan masuk
+Incoming message
     │
-    ├─ Kata trigger menu? (default: "menu")
-    │   └─ Tampilkan menu utama
+    ├─ Menu trigger word? (default: "menu")
+    │   └─ Show main menu
     │
-    ├─ User sedang di sesi menu?
-    │   └─ Proses pilihan angka
+    ├─ User is in an active menu session?
+    │   └─ Process number selection
     │
-    ├─ Cocok dengan keyword?
-    │   └─ Kirim balasan keyword
+    ├─ Matches a keyword?
+    │   └─ Send keyword reply
     │
-    ├─ Angka di root level?
-    │   └─ Proses pilihan menu
+    ├─ Number at root level?
+    │   └─ Process menu selection
     │
-    └─ Fallback message
+    └─ Send fallback message
 ```
 
-### Tipe pencocokan keyword:
-- **Partial**: pesan mengandung kata kunci (case-insensitive)
-- **Exact**: pesan persis sama dengan kata kunci
+### Keyword match types:
+- **Partial** — message *contains* the keyword (case-insensitive)
+- **Exact** — message is *exactly* the keyword
 
-### Menu:
-- Angka `0` selalu berarti "Kembali" atau "Selesai"
-- Menu tanpa balasan = memiliki sub-menu
-- Sesi menu timeout sesuai pengaturan (default 30 menit)
+### Menus:
+- Number `0` always means "Back" or "Exit"
+- A menu item with no reply text = it has sub-menu children
+- Menu sessions time out after a configurable period (default: 30 minutes)
 
 ---
 
-## 🔒 Keamanan
+## 🔒 Security
 
-- Ganti `BOT_API_KEY` dan `DASHBOARD_PASSWORD` di `.env` sebelum deploy
-- Pastikan port `BOT_API_PORT` (default `3001`) **tidak** dapat diakses publik — hanya untuk komunikasi internal PHP ↔ Node
-- Hanya expose port `80`/`443` (web dashboard PHP) ke publik
-- Hapus `web/debug.php` setelah setup selesai dan koneksi terkonfirmasi
+- Change `BOT_API_KEY` and `DASHBOARD_PASSWORD` in `.env` before deploying
+- Keep `BOT_API_PORT` (default `3001`) **private** — it is for internal PHP ↔ Node communication only
+- Only expose ports `80`/`443` (the PHP dashboard) to the public
+- Delete `web/debug.php` once setup is confirmed working
 
 ---
 
 ## 🐛 Troubleshooting
 
-**Bot tidak mau connect:**
+**Bot won't connect:**
 ```bash
-# Hapus sesi lama dan scan ulang
+# Delete the old session and scan again
 rm -rf .wwebjs_auth/
 bash start.sh
 ```
 
-**Dashboard tidak bisa connect ke bot:**
-- Pastikan Node.js berjalan (`bash start.sh` atau `npm start`)
-- Buka `http://localhost:8080/debug.php` untuk diagnostik lengkap
-- Cek `BOT_API_URL` dan `BOT_API_PORT` di `.env` sesuai dengan yang berjalan
-- Cek port `3001` tidak diblokir firewall
+**Dashboard can't reach the bot:**
+- Make sure the bot is running (`bash start.sh` or `npm start`)
+- Open `http://localhost:8080/debug.php` for a full connection diagnostic
+- Check that `BOT_API_URL` and `BOT_API_PORT` in `.env` match what is actually running
+- Check that port `3001` is not blocked by a firewall
 
-**Error Puppeteer di Linux:**
+**Puppeteer error on Linux:**
 ```bash
 sudo apt-get install -y chromium-browser
 ```
-Lalu tambahkan ke `.env`:
+Then add to `.env`:
 ```env
 PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
 ```
 
-**Port sudah dipakai:**
+**Port already in use:**
 ```bash
-# Cek proses yang memakai port 3001 atau 8080
+# Check what is using port 3001 or 8080
 ss -tlnp | grep -E '3001|8080'
 
-# Atau lihat PID dari run sebelumnya
+# Or check the PID files from the last run
 cat .bot.pid
 cat .php.pid
 ```
