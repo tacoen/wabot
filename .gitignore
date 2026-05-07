@@ -1,0 +1,36 @@
+# ── Node.js ────────────────────────────────────────────────
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ── Environment ────────────────────────────────────────────
+.env
+
+# ── WhatsApp session (scan ulang jika dihapus) ────────────
+.wwebjs_auth/
+.wwebjs_cache/
+
+# ── Database (auto-generated) ─────────────────────────────
+database/chatbot.db
+database/chatbot.db-journal
+
+# ── Uploaded images ────────────────────────────────────────
+uploads/
+
+# ── Runtime logs ──────────────────────────────────────────
+logs/
+*.log
+
+# ── PID files (dari start.sh) ─────────────────────────────
+.bot.pid
+.php.pid
+
+# ── OS & editor ───────────────────────────────────────────
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+
