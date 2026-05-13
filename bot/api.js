@@ -11,7 +11,9 @@ const PORT    = process.env.BOT_API_PORT || 3001;
 const API_KEY = process.env.BOT_API_KEY  || 'changeme-secret-key';
 
 const UPLOADS_DIR = path.join(__dirname, '../uploads');
-fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+const SCRIPTS_DIR = path.join(__dirname, '../scripts');
+fs.mkdirSync(UPLOADS_DIR,  { recursive: true });
+fs.mkdirSync(SCRIPTS_DIR,  { recursive: true });
 
 // Require qrcode once at startup, not on every /status request
 let QRCode = null;
@@ -50,9 +52,17 @@ const upload = multer({
 /**
  * Extract and normalize keyword fields from a request body.
  * Used by both POST and PUT handlers.
+ *
+ * NOTE: `is_system` is intentionally NOT included — never set from API input.
+ * Only the database seeder sets it.
  */
 function normalizeKeyword(body) {
-    const { keyword, match_type, reply, reply_type, image_path, image_caption, priority, is_active } = body;
+    const {
+        keyword, match_type, reply, reply_type,
+        image_path, image_caption, bash_script, bash_user,
+        priority, is_active,
+        action, failure_reply, allowed_media_types,
+    } = body;
     return {
         keyword,
         match_type:    match_type    || 'partial',
@@ -60,8 +70,25 @@ function normalizeKeyword(body) {
         reply_type:    reply_type    || 'text',
         image_path:    image_path    || null,
         image_caption: image_caption || null,
+        bash_script:   bash_script   || null,
+        bash_user:     bash_user     || null,
         priority:      parseInt(priority) || 0,
         is_active:     is_active === false ? 0 : 1,
+        action:                action               || null,
+        failure_reply:         failure_reply        || null,
+        allowed_media_types:   allowed_media_types  || null,
+    };
+}
+
+/**
+ * For PUT requests on system rows, the immutable fields (keyword, action)
+ * must come from the existing DB row regardless of what the client sent.
+ */
+function mergeForSystemUpdate(existing, body) {
+    return {
+        ...body,
+        keyword: existing.keyword,
+        action:  existing.action,
     };
 }
 
@@ -124,24 +151,38 @@ app.get('/api/keywords',     auth, (req, res) => res.json(db.getActiveKeywords()
 app.get('/api/keywords/all', auth, (req, res) => res.json(db.getAllKeywords()));
 
 app.post('/api/keywords', auth, (req, res) => {
-    const { keyword, reply_type, reply, image_path } = req.body;
+    const { keyword, reply_type, reply, image_path, action } = req.body;
     if (!keyword)                              return res.status(400).json({ error: 'keyword required' });
     if (reply_type === 'image' && !image_path) return res.status(400).json({ error: 'image_path required for image type' });
-    if (reply_type !== 'image' && !reply)      return res.status(400).json({ error: 'reply required for text type' });
+    if (reply_type === 'text'  && !reply)      return res.status(400).json({ error: 'reply required for text type' });
+    if (action === 'save_media')               return res.status(400).json({ error: "Cannot create 'save_media' keywords — only system seeded" });
 
     const id = db.createKeyword(normalizeKeyword(req.body));
     res.json({ id, success: true });
 });
 
 app.put('/api/keywords/:id', auth, (req, res) => {
-    db.updateKeyword(req.params.id, normalizeKeyword(req.body));
+    const existing = db.getKeywordById(req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Keyword not found' });
+
+    // System rows: keyword and action are immutable. Merge them in from the
+    // existing row regardless of what the client sent.
+    const body = existing.is_system === 1
+        ? mergeForSystemUpdate(existing, req.body)
+        : req.body;
+
+    db.updateKeyword(req.params.id, normalizeKeyword(body));
     res.json({ success: true });
 });
 
 app.delete('/api/keywords/:id', auth, (req, res) => {
+    const kw = db.getKeywordById(req.params.id);
+    if (!kw) return res.status(404).json({ error: 'Keyword not found' });
+    if (kw.is_system === 1) {
+        return res.status(403).json({ error: 'Cannot delete system keyword' });
+    }
     // Delete associated image file before removing the DB record
-    const kw = db.getAllKeywords().find(k => k.id == req.params.id);
-    if (kw?.image_path) {
+    if (kw.image_path) {
         const fullPath = path.join(UPLOADS_DIR, kw.image_path);
         if (fs.existsSync(fullPath)) fs.unlinkSync(fullPath);
     }
@@ -193,6 +234,89 @@ app.post('/api/settings', auth, (req, res) => {
     if (!settings) return res.status(400).json({ error: 'settings object required' });
     Object.entries(settings).forEach(([k, v]) => db.setSetting(k, String(v)));
     res.json({ success: true });
+});
+
+// ─── AI config ────────────────────────────────────────────────
+const ai = require('./ai');
+
+// GET /api/ai — safe config (key never returned)
+app.get('/api/ai', auth, (req, res) => {
+    res.json(ai.get());
+});
+
+// POST /api/ai — save url + model only
+app.post('/api/ai', auth, (req, res) => {
+    const { url, model } = req.body;
+    if (!url || !model) return res.status(400).json({ error: 'url and model required' });
+    try {
+        ai.setConfig({ url, model });
+        res.json({ success: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// POST /api/ai/key — save API key only
+app.post('/api/ai/key', auth, (req, res) => {
+    const { key } = req.body;
+    if (!key || !key.trim()) return res.status(400).json({ error: 'key required' });
+    try {
+        ai.setKey(key);
+        res.json({ success: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// GET /api/ai/prefixes — list all prefixes
+app.get('/api/ai/prefixes', auth, (req, res) => {
+    res.json(ai.get().prefixes);
+});
+
+// POST /api/ai/prefixes — replace full prefixes array
+// Body: { prefixes: [{ trigger, system_prompt }] }
+app.post('/api/ai/prefixes', auth, (req, res) => {
+    const { prefixes } = req.body;
+    if (!Array.isArray(prefixes)) return res.status(400).json({ error: 'prefixes must be an array' });
+    for (const p of prefixes) {
+        if (!p.trigger || !p.trigger.trim()) return res.status(400).json({ error: 'each prefix must have a trigger' });
+    }
+    try {
+        ai.setPrefixes(prefixes);
+        res.json({ success: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// GET /api/ai/fallback — get current fallback_ai trigger
+app.get('/api/ai/fallback', auth, (req, res) => {
+    res.json({ fallback_ai: ai.getFallbackAi() });
+});
+
+// POST /api/ai/fallback — set or clear fallback_ai
+// Body: { fallback_ai: "bot:" } or { fallback_ai: null }
+app.post('/api/ai/fallback', auth, (req, res) => {
+    const { fallback_ai } = req.body;
+    // fallback_ai can be null (to disable) or a trigger string
+    const trigger = fallback_ai ? String(fallback_ai).trim() : null;
+    // Validate: if set, must match one of the configured prefixes
+    if (trigger) {
+        const prefixes = ai.get().prefixes;
+        const exists   = prefixes.some(p => p.trigger.toLowerCase() === trigger.toLowerCase());
+        if (!exists) return res.status(400).json({ error: `Trigger "${trigger}" not found in configured prefixes` });
+    }
+    try {
+        ai.setFallbackAi(trigger);
+        res.json({ success: true, fallback_ai: trigger });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ─── Scripts list ─────────────────────────────────────────────
+// GET /api/scripts — returns .sh filenames inside SCRIPTS_DIR
+app.get('/api/scripts', auth, (req, res) => {
+    try {
+        const files = fs.readdirSync(SCRIPTS_DIR)
+            .filter(f => f.endsWith('.sh'))
+            .sort();
+        res.json(files);
+    } catch {
+        res.json([]);
+    }
 });
 
 // ─── Manual send ──────────────────────────────────────────────

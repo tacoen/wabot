@@ -8,15 +8,17 @@ function navItem($href, $icon, $label, $current) {
 <aside class="sidebar">
     <div class="sidebar-logo">
         <span class="logo-icon">💬</span>
-        <span class="logo-text">WA Bot</span>
+        <span class="logo-text">walini</span>
     </div>
     <nav class="sidebar-nav">
         <?php
-        navItem('index.php',    '🏠', 'Dashboard',  $currentPage);
-        navItem('keywords.php', '🔑', 'Keywords',   $currentPage);
-        navItem('menus.php',    '📋', 'Menu',        $currentPage);
-        navItem('logs.php',     '📜', 'Log Pesan',   $currentPage);
-        navItem('settings.php', '⚙️',  'Pengaturan', $currentPage);
+        navItem('index.php',        '🏠', 'Dashboard',    $currentPage);
+        navItem('keywords.php',     '🔑', 'Keywords',     $currentPage);
+        navItem('menus.php',        '📋', 'Menu',          $currentPage);
+        navItem('ai.php',           '🤖', 'AI Chat',       $currentPage);
+        navItem('placeholders.php', '🏷️',  'Placeholder',  $currentPage);
+        navItem('logs.php',         '📜', 'Log Pesan',     $currentPage);
+        navItem('settings.php',     '⚙️',  'Pengaturan',   $currentPage);
         ?>
     </nav>
     <div class="sidebar-footer">

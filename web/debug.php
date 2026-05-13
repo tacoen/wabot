@@ -1,65 +1,104 @@
 <?php
-// web/debug.php — connection diagnostics (delete after setup is confirmed working)
 require_once 'config.php';
+requireLogin();
+?>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log Pesan — walini</title>
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+<?php include 'partials/sidebar.php'; ?>
+<main class="main-content">
+  <?php include 'partials/topbar.php'; ?>
+  <div class="page-body">
 
-echo "<pre style='font-family:monospace; background:#111; color:#0f0; padding:20px'>";
-echo "=== WA Bot Dashboard — Debug ===\n\n";
-echo "PHP version : " . PHP_VERSION . "\n";
-echo "BOT_API_URL : " . BOT_API_URL . "\n";
-echo "BOT_API_KEY : " . BOT_API_KEY . "\n\n";
+    <div class="page-header">
+      <div>
+        <h2>📜 Log Pesan</h2>
+        <p class="text-muted">Riwayat percakapan masuk dan keluar</p>
+      </div>
+      <div class="filter-row">
+        <input type="text" id="filter-phone" placeholder="Filter nomor HP..." class="input-sm">
+        <select id="filter-dir" class="input-sm">
+          <option value="">Semua</option>
+          <option value="in">Masuk</option>
+          <option value="out">Keluar</option>
+        </select>
+        <button class="btn btn-sm btn-primary" onclick="applyFilter()">Filter</button>
+      </div>
+    </div>
 
-// Test curl
-echo "--- curl extension ---\n";
-echo function_exists('curl_init') ? "✅ curl loaded\n" : "❌ curl NOT loaded\n";
+    <div class="card">
+      <div class="card-body p-0">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Waktu</th>
+              <th>Nomor</th>
+              <th>Arah</th>
+              <th>Pesan</th>
+              <th>Rule</th>
+            </tr>
+          </thead>
+          <tbody id="logs-tbody">
+            <tr><td colspan="5" class="text-center text-muted">Memuat...</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="card-footer">
+        <button class="btn btn-outline btn-sm" id="load-more-btn" onclick="loadMore()">Muat Lebih Banyak</button>
+      </div>
+    </div>
+  </div>
+</main>
 
-// Test raw TCP connection
-echo "\n--- TCP connect to bot API ---\n";
-$host = parse_url(BOT_API_URL, PHP_URL_HOST);
-$port = parse_url(BOT_API_URL, PHP_URL_PORT) ?: 3001;
-$fp = @fsockopen($host, $port, $errno, $errstr, 3);
-if ($fp) {
-    echo "✅ TCP connect to $host:$port OK\n";
-    fclose($fp);
-} else {
-    echo "❌ TCP connect to $host:$port FAILED: $errstr ($errno)\n";
-    echo "   → Make sure 'npm start' is running in wa-chatbot folder\n";
+<script src="assets/js/app.js"></script>
+<script>
+let currentLimit = 50;
+let currentPhone = '';
+
+function applyFilter() {
+    currentPhone = document.getElementById('filter-phone').value.trim();
+    currentLimit = 50;
+    fetchLogs();
 }
 
-// Test API call
-echo "\n--- GET /api/status ---\n";
-$result = apiGet('/status');
-if (isset($result['_error'])) {
-    echo "❌ API error: " . $result['_error'] . "\n";
-} else {
-    echo "✅ API response: " . json_encode($result) . "\n";
+function loadMore() {
+    currentLimit += 50;
+    fetchLogs();
 }
 
-echo "\n=== Done ===\n";
-echo "</pre>";
+function fetchLogs() {
+    let url = `api/proxy.php?endpoint=/logs&limit=${currentLimit}`;
+    if (currentPhone) url += `&phone=${encodeURIComponent(currentPhone + '@c.us')}`;
 
-// ── Test keywords/all ─────────────────────────────────────────
-echo "\n--- GET /api/keywords/all ---\n";
-$ch = curl_init(BOT_API_URL . '/api/keywords/all');
-curl_setopt_array($ch, [
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_TIMEOUT        => 8,
-    CURLOPT_HTTPHEADER     => ['X-Api-Key: ' . BOT_API_KEY],
-]);
-$raw = curl_exec($ch);
-curl_close($ch);
+    fetch(url).then(r => r.json()).then(logs => {
+        const dir = document.getElementById('filter-dir').value;
+        const filtered = dir ? logs.filter(l => l.direction === dir) : logs;
+        const tbody = document.getElementById('logs-tbody');
 
-echo "Raw response (first 300 chars):\n" . substr($raw, 0, 300) . "\n\n";
+        if (!filtered.length) {
+            tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">Tidak ada log.</td></tr>';
+            return;
+        }
 
-$decoded = json_decode($raw, true);
-echo "json_decode type: " . gettype($decoded) . "\n";
-echo "json_last_error: " . json_last_error_msg() . "\n";
-
-if (is_array($decoded)) {
-    echo "Count: " . count($decoded) . "\n";
-    if (!empty($decoded[0])) {
-        echo "First item keys: " . implode(', ', array_keys($decoded[0])) . "\n";
-        echo "First item: " . json_encode($decoded[0]) . "\n";
-    }
-} else {
-    echo "NOT an array! Value: " . var_export($decoded, true) . "\n";
+        tbody.innerHTML = filtered.map(l => `
+        <tr>
+            <td class="text-sm text-muted">${formatTime(l.created_at)}</td>
+            <td><span class="phone-tag">${escHtml(l.phone.replace('@c.us',''))}</span></td>
+            <td><span class="badge badge-${l.direction === 'in' ? 'blue' : 'green'}">${l.direction === 'in' ? '⬇ Masuk' : '⬆ Keluar'}</span></td>
+            <td class="log-msg">${escHtml(l.message)}</td>
+            <td class="text-sm text-muted">${escHtml(l.matched_rule || '—')}</td>
+        </tr>`).join('');
+    });
 }
+
+fetchLogs();
+setInterval(fetchLogs, 10000);
+</script>
+</body>
+</html>

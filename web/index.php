@@ -9,7 +9,7 @@ $stats = apiGet('/stats');
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dashboard — WA Bot</title>
+<title>Dashboard — walini</title>
 <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body>

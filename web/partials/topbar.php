@@ -1,10 +1,12 @@
 <?php
 $pageTitle = [
-    'index.php'    => 'Dashboard',
-    'keywords.php' => 'Keyword Auto-Reply',
-    'menus.php'    => 'Menu Interaktif',
-    'logs.php'     => 'Log Pesan',
-    'settings.php' => 'Pengaturan',
+    'index.php'        => 'Dashboard',
+    'keywords.php'     => 'Keyword Auto-Reply',
+    'menus.php'        => 'Menu Interaktif',
+    'ai.php'           => 'AI Chat',
+    'placeholders.php' => 'Placeholder Reference',
+    'logs.php'         => 'Log Pesan',
+    'settings.php'     => 'Pengaturan',
 ];
 $current = basename($_SERVER['PHP_SELF']);
 $title = $pageTitle[$current] ?? 'Dashboard';

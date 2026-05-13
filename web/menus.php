@@ -10,7 +10,7 @@ $menuTree = apiGet('/menus');
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Menu — WA Bot</title>
+<title>Menu — walini</title>
 <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body>
@@ -73,7 +73,7 @@ $menuTree = apiGet('/menus');
                 <div class="wa-bubble-text" id="wa-preview-text">
                   <?php
                   $rootItems = array_filter($menus, fn($m) => $m['parent_id'] === null && $m['is_active']);
-                  $botName = 'WA Bot';
+                  $botName = 'walini';
                   echo htmlspecialchars("*{$botName} — Menu Utama*\n\n");
                   foreach ($rootItems as $item) {
                       echo htmlspecialchars("*{$item['number']}.* {$item['title']}\n");

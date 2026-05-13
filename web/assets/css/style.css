@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════
-   WA Bot Dashboard — Style Sheet
+   walini Dashboard — Style Sheet
    Aesthetic: Clean industrial / utilitarian with WA green accents
    ═══════════════════════════════════════════════════════════ */
 
@@ -471,3 +471,10 @@ code {
 .status-error-banner{ border-color: var(--red) !important; }
 #qr-box img        { border-radius: 6px; }
 #qr-box canvas     { border-radius: 6px; background: #fff; padding: 8px; display: block; }
+
+.kw-system-badge   { font-size:.7rem; padding:1px 6px; border-radius:99px;
+                     background:rgba(150,150,150,.2); color:var(--text-muted); margin-left:4px; }
+.media-type-checks { display:flex; gap:14px; flex-wrap:wrap; padding:8px 0; }
+.check-inline      { display:inline-flex; align-items:center; gap:6px; font-size:.9rem;
+                     cursor:pointer; user-select:none; }
+.check-inline input { margin:0; }

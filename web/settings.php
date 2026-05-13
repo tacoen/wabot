@@ -23,7 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pengaturan — WA Bot</title>
+<title>Pengaturan — walini</title>
 <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body>
@@ -48,7 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <div class="card-body">
           <div class="form-group">
             <label>Nama Bot</label>
-            <input type="text" name="bot_name" value="<?= htmlspecialchars($settings['bot_name'] ?? 'WA Bot') ?>">
+            <input type="text" name="bot_name" value="<?= htmlspecialchars($settings['bot_name'] ?? 'walini') ?>">
           </div>
           <div class="form-group">
             <label>Pesan Sambutan</label>

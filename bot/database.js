@@ -54,14 +54,54 @@ async function initDb() {
             "ALTER TABLE keywords ADD COLUMN image_path TEXT DEFAULT NULL",
             "ALTER TABLE keywords ADD COLUMN image_caption TEXT DEFAULT NULL",
             "ALTER TABLE keywords ADD COLUMN reply TEXT NOT NULL DEFAULT ''",
+            // #update media-save feature
+            "ALTER TABLE keywords ADD COLUMN action TEXT DEFAULT NULL",
+            "ALTER TABLE keywords ADD COLUMN failure_reply TEXT DEFAULT NULL",
+            "ALTER TABLE keywords ADD COLUMN allowed_media_types TEXT DEFAULT NULL",
+            "ALTER TABLE keywords ADD COLUMN is_system INTEGER NOT NULL DEFAULT 0",
+            // Bash script execution
+            "ALTER TABLE keywords ADD COLUMN bash_script TEXT DEFAULT NULL",
+            "ALTER TABLE keywords ADD COLUMN bash_user TEXT DEFAULT NULL",
+            // Location session columns
+            "ALTER TABLE sessions ADD COLUMN location_lat TEXT DEFAULT NULL",
+            "ALTER TABLE sessions ADD COLUMN location_lng TEXT DEFAULT NULL",
+            "ALTER TABLE sessions ADD COLUMN location_nama TEXT DEFAULT NULL",
+            "ALTER TABLE sessions ADD COLUMN location_updated_at DATETIME DEFAULT NULL",
         ];
         for (const sql of migrations) {
             try { db.run(sql); } catch { /* column already exists */ }
         }
     }
 
+    seedSystemKeywords();
     scheduleSave();
     console.log('✅ Database ready');
+}
+
+// ─── Seed system keywords (idempotent — runs every startup) ────
+function seedSystemKeywords() {
+    // Key by action+is_system so renames can't cause duplicates
+    const existing = get("SELECT id FROM keywords WHERE action='save_media' AND is_system=1");
+    if (existing) return;
+
+    db.run(
+        `INSERT INTO keywords
+            (keyword, match_type, reply, reply_type, image_path, image_caption,
+             priority, is_active, action, failure_reply, allowed_media_types, is_system)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+        [
+            '#update', 'exact',
+            '✅ File berhasil disimpan, terima kasih!',
+            'text', null, null,
+            100,                                          // high priority
+            1,                                            // active by default
+            'save_media',
+            '❌ Gagal menyimpan file. Silakan coba lagi.',
+            'image,video,audio,document',
+            1,                                            // is_system
+        ]
+    );
+    console.log('🔧 Seeded system keyword: #update');
 }
 
 // ─── Query helpers ─────────────────────────────────────────────
@@ -86,7 +126,6 @@ function all(sql, params = []) {
 
 function lastInsertRowid() { return get('SELECT last_insert_rowid() as id').id; }
 
-/** Count rows matching a WHERE clause, e.g. countWhere('logs', "direction='in'") */
 function countWhere(table, where = '1') {
     return (get(`SELECT COUNT(*) as c FROM ${table} WHERE ${where}`) || { c: 0 }).c;
 }
@@ -120,8 +159,8 @@ function getAllKeywords() {
 function findKeywordMatch(text) {
     const lower = text.toLowerCase().trim();
     for (const kw of getActiveKeywords()) {
-        const kwLower  = kw.keyword.toLowerCase();
-        const matched  = kw.match_type === 'exact' ? lower === kwLower : lower.includes(kwLower);
+        const kwLower = kw.keyword.toLowerCase();
+        const matched = kw.match_type === 'exact' ? lower === kwLower : lower.includes(kwLower);
         if (matched) {
             run('UPDATE keywords SET hit_count=hit_count+1 WHERE id=?', [kw.id]);
             return kw;
@@ -130,7 +169,6 @@ function findKeywordMatch(text) {
     return null;
 }
 
-/** Shared keyword column list used by both create and update. */
 function _keywordParams(d) {
     return [
         d.keyword,
@@ -139,29 +177,50 @@ function _keywordParams(d) {
         d.reply_type    || 'text',
         d.image_path    || null,
         d.image_caption || null,
+        d.bash_script   || null,
+        d.bash_user     || null,
         d.priority      || 0,
         d.is_active     ? 1 : 0,
+        d.action               || null,
+        d.failure_reply        || null,
+        d.allowed_media_types  || null,
+        // is_system intentionally NOT here — only the seeder sets it
     ];
 }
 function createKeyword(d) {
     run(
         `INSERT INTO keywords
-            (keyword, match_type, reply, reply_type, image_path, image_caption, priority, is_active)
-         VALUES (?,?,?,?,?,?,?,?)`,
+            (keyword, match_type, reply, reply_type, image_path, image_caption,
+             bash_script, bash_user, priority, is_active, action, failure_reply, allowed_media_types)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         _keywordParams(d)
     );
     return lastInsertRowid();
 }
 function updateKeyword(id, d) {
+    // System rows: keyword, action, is_system are immutable at the DB layer.
+    const existing = get('SELECT keyword, action, is_system FROM keywords WHERE id=?', [id]);
+    if (existing && existing.is_system === 1) {
+        d = { ...d, keyword: existing.keyword, action: existing.action };
+    }
     run(
         `UPDATE keywords
          SET keyword=?, match_type=?, reply=?, reply_type=?, image_path=?,
-             image_caption=?, priority=?, is_active=?, updated_at=CURRENT_TIMESTAMP
+             image_caption=?, bash_script=?, bash_user=?, priority=?, is_active=?,
+             action=?, failure_reply=?, allowed_media_types=?,
+             updated_at=CURRENT_TIMESTAMP
          WHERE id=?`,
         [..._keywordParams(d), id]
     );
 }
-function deleteKeyword(id) { run('DELETE FROM keywords WHERE id=?', [id]); }
+function deleteKeyword(id) {
+    const existing = get('SELECT is_system FROM keywords WHERE id=?', [id]);
+    if (existing && existing.is_system === 1) {
+        throw new Error('Cannot delete system keyword');
+    }
+    run('DELETE FROM keywords WHERE id=?', [id]);
+}
+function getKeywordById(id) { return get('SELECT * FROM keywords WHERE id=?', [id]); }
 
 // ─── Menus ─────────────────────────────────────────────────────
 function getMenuTree(parentId = null) {
@@ -180,14 +239,13 @@ function getMenuByNumber(number, parentId = null) {
 function getMenuById(id)      { return get('SELECT * FROM menus WHERE id=?', [id]); }
 function getMenuChildren(pid) { return all('SELECT * FROM menus WHERE parent_id=? AND is_active=1', [pid]); }
 
-/** Shared menu text builder — avoids duplication between root and sub-menu renderers. */
 function _buildMenuText(title, items) {
     let text = `*${title}*\n\n`;
     items.forEach(i => { text += `*${i.number}.* ${i.title}\n`; });
     return text + '\n_Balas dengan angka pilihan Anda_';
 }
 function getRootMenuText() {
-    const botName = getSetting('bot_name') || 'WA Bot';
+    const botName = getSetting('bot_name') || 'walini';
     const items   = all(
         'SELECT * FROM menus WHERE parent_id IS NULL AND is_active=1 ORDER BY sort_order, number'
     );
@@ -202,7 +260,6 @@ function getSubMenuText(parentId) {
     return _buildMenuText(parent.title, items);
 }
 
-/** Shared menu column list used by both create and update. */
 function _menuParams(d) {
     return [
         d.parent_id  || null,
@@ -255,6 +312,39 @@ function clearSession(phone) {
     run('UPDATE sessions SET current_menu=NULL WHERE phone=?', [phone]);
 }
 
+// ─── Session Location ──────────────────────────────────────────
+/**
+ * Save the last known location for a sender into their session row.
+ * Creates the session row if it doesn't exist yet.
+ */
+function saveLocationToSession(phone, lat, lng, nama) {
+    run(
+        `INSERT INTO sessions(phone, current_menu, last_interaction, interaction_count,
+            location_lat, location_lng, location_nama, location_updated_at)
+         VALUES(?, NULL, CURRENT_TIMESTAMP, 1, ?, ?, ?, CURRENT_TIMESTAMP)
+         ON CONFLICT(phone) DO UPDATE
+         SET location_lat        = excluded.location_lat,
+             location_lng        = excluded.location_lng,
+             location_nama       = excluded.location_nama,
+             location_updated_at = CURRENT_TIMESTAMP,
+             last_interaction    = CURRENT_TIMESTAMP`,
+        [phone, String(lat), String(lng), nama || '']
+    );
+}
+
+/**
+ * Get the last saved location for a sender.
+ * Returns { lat, lng, nama } or null if never sent a location.
+ */
+function getSessionLocation(phone) {
+    const row = get(
+        'SELECT location_lat, location_lng, location_nama FROM sessions WHERE phone=?',
+        [phone]
+    );
+    if (!row || !row.location_lat) return null;
+    return { lat: row.location_lat, lng: row.location_lng, nama: row.location_nama || '' };
+}
+
 // ─── Logs ──────────────────────────────────────────────────────
 function addLog(phone, direction, message, matchedRule = null) {
     run(
@@ -280,10 +370,11 @@ function getStats() {
 module.exports = {
     initDb, getSetting, setSetting, getAllSettings,
     getActiveKeywords, getAllKeywords, findKeywordMatch,
-    createKeyword, updateKeyword, deleteKeyword,
+    createKeyword, updateKeyword, deleteKeyword, getKeywordById,
     getMenuTree, getMenuByNumber, getMenuById, getMenuChildren,
     getRootMenuText, getSubMenuText,
     createMenu, updateMenu, deleteMenu, getAllMenusFlat,
     getSession, setSession, clearSession,
+    saveLocationToSession, getSessionLocation,
     addLog, getLogs, getStats,
 };

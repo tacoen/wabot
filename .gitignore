@@ -6,6 +6,7 @@ yarn-error.log*
 
 # ── Environment ────────────────────────────────────────────
 .env
+database/ai.json
 
 # ── WhatsApp session (scan ulang jika dihapus) ────────────
 .wwebjs_auth/

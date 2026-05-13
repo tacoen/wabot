@@ -9,6 +9,12 @@ CREATE TABLE IF NOT EXISTS keywords (
     reply_type TEXT NOT NULL DEFAULT 'text',    -- 'text' or 'image'
     image_path TEXT DEFAULT NULL,               -- relative path under uploads/
     image_caption TEXT DEFAULT NULL,            -- optional caption sent with image
+    action TEXT DEFAULT NULL,                   -- NULL for normal keywords, 'save_media' for system actions
+    failure_reply TEXT DEFAULT NULL,            -- used when action requires success/failure feedback
+    allowed_media_types TEXT DEFAULT NULL,      -- CSV: 'image,video,audio,document'
+    is_system INTEGER NOT NULL DEFAULT 0,       -- 1 = built-in row, keyword/action fields are read-only
+    bash_script TEXT DEFAULT NULL,              -- filename only (e.g. "stats.sh"), must be in scripts/
+    bash_user TEXT DEFAULT NULL,                -- Unix user that must own the script file
     is_active INTEGER NOT NULL DEFAULT 1,
     priority INTEGER NOT NULL DEFAULT 0,
     hit_count INTEGER NOT NULL DEFAULT 0,
@@ -33,7 +39,11 @@ CREATE TABLE IF NOT EXISTS sessions (
     phone TEXT NOT NULL UNIQUE,
     current_menu TEXT DEFAULT NULL,  -- tracks where user is in menu tree
     last_interaction DATETIME DEFAULT CURRENT_TIMESTAMP,
-    interaction_count INTEGER DEFAULT 0
+    interaction_count INTEGER DEFAULT 0,
+    location_lat TEXT DEFAULT NULL,
+    location_lng TEXT DEFAULT NULL,
+    location_nama TEXT DEFAULT NULL,
+    location_updated_at DATETIME DEFAULT NULL
 );
 
 CREATE TABLE IF NOT EXISTS logs (
@@ -53,7 +63,7 @@ CREATE TABLE IF NOT EXISTS settings (
 
 -- Default settings
 INSERT OR IGNORE INTO settings (key, value) VALUES
-    ('bot_name', 'WA Bot'),
+    ('bot_name', 'walini'),
     ('welcome_message', 'Halo! Ketik *menu* untuk melihat pilihan kami, atau ketik pertanyaan Anda langsung.'),
     ('fallback_message', 'Maaf, saya tidak memahami pesan Anda. Ketik *menu* untuk bantuan.'),
     ('menu_trigger', 'menu'),
@@ -83,3 +93,6 @@ INSERT OR IGNORE INTO menus (id, parent_id, number, title, reply, sort_order) VA
 CREATE INDEX IF NOT EXISTS idx_logs_phone ON logs(phone);
 CREATE INDEX IF NOT EXISTS idx_logs_created ON logs(created_at);
 CREATE INDEX IF NOT EXISTS idx_sessions_phone ON sessions(phone);
+
+-- Note: The '#update' system keyword is seeded by database.js (seedSystemKeywords)
+-- on every startup so it is restored if accidentally deleted.

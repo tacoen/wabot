@@ -25,14 +25,14 @@ if (!empty($_SESSION['logged_in'])) {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Login — WA Bot Dashboard</title>
+<title>Login — walini Dashboard</title>
 <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body class="login-page">
 <div class="login-card">
     <div class="login-logo">
         <span class="logo-icon">💬</span>
-        <h1>WA Bot</h1>
+        <h1>walini</h1>
         <p>Dashboard Admin</p>
     </div>
     <?php if ($error): ?>
