@@ -11,6 +11,7 @@ database/ai.json
 # ── WhatsApp session (scan ulang jika dihapus) ────────────
 .wwebjs_auth/
 .wwebjs_cache/
+.baileys_auth/
 
 # ── Database (auto-generated) ─────────────────────────────
 database/chatbot.db
